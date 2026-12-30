@@ -2,7 +2,7 @@
 //
 // A prévia abre com as peças de verdade, lidas uma vez da API, e a partir daí
 // responde tudo aqui mesmo no navegador: nada do que se faz nela chega ao
-// servidor, ao banco ou ao Cloudinary. Recarregar a página recomeça do zero.
+// servidor, ao banco ou ao Cloudinary. Fica só nesta aba; fechou, recomeça do zero.
 const API = import.meta.env.VITE_API_URL || 'https://tropia-brecho-production.up.railway.app'
 const real = window.fetch.bind(window)
 const ler = (r) => real(`${API}/api${r}`).then(x => { if (!x.ok) throw new Error(r); return x.json() })
@@ -13,6 +13,8 @@ navigator.sendBeacon = () => true
 
 let estado
 const abrir = () => estado ??= (async () => {
+  const guardado = sessionStorage.getItem('previa')
+  if (guardado) return JSON.parse(guardado)
   const [{ produtos }, home, { categorias }, { avaliacoes }] = await Promise.all([
     ler('/produtos?limite=100'), ler('/colecoes/home'), ler('/categorias'), ler('/avaliacoes')])
   let n = 0
@@ -125,11 +127,17 @@ window.fetch = async (alvo, op = {}) => {
   if (!url.pathname.startsWith('/api/')) return real(alvo, op)
   const e = await abrir()
   const r = responder(e, op.method ?? 'GET', url.pathname.slice(4), url.searchParams, op.body ? JSON.parse(op.body) : null)
+  if (op.method && op.method !== 'GET') sessionStorage.setItem('previa', JSON.stringify(e))
   return new Response(JSON.stringify(r.corpo), { status: r.status ?? 200, headers: { 'Content-Type': 'application/json' } })
 }
 
 const faixa = document.createElement('a')
-faixa.href = '/admin/dashboard'
-faixa.textContent = 'PRÉVIA · nada aqui muda a loja · abrir o painel'
+const rotular = () => {
+  const noPainel = location.pathname.startsWith('/admin')
+  faixa.href = noPainel ? '/' : '/admin/dashboard'
+  faixa.textContent = `PRÉVIA · nada aqui muda a loja · ${noPainel ? 'ver a loja' : 'abrir o painel'}`
+}
+rotular()
+setInterval(rotular, 1000)
 faixa.style.cssText = 'position:fixed;left:8px;bottom:70px;z-index:55;background:#ffc509;color:#250000;font:500 11px system-ui;padding:6px 10px;border-radius:99px;text-decoration:none'
 document.body.append(faixa)

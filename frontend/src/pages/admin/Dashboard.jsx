@@ -590,7 +590,7 @@ export default function Dashboard() {
           [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)]
           md:[mask-image:none]">
           {SECOES.map(([id, label]) => (
-            <button key={id} onClick={() => setSecao(id)}
+            <button key={id} onClick={() => { setErro(null); setSecao(id) }}
               className={`flex-none whitespace-nowrap px-3 md:px-5 py-1.5 md:py-3 text-left rounded-sm md:rounded-none md:border-l-2 ${
                 secao === id
                   ? 'bg-[#432d1c] md:border-[#ffc509]'
