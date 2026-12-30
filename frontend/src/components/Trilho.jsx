@@ -44,7 +44,8 @@ export default function Trilho({ rotulo, larguraItem, proporcao = 1, children })
     const [a, b] = el.children
     if (!b) return
     const passo = b.offsetLeft - a.offsetLeft
-    const cabem = Math.max(1, Math.floor((el.clientWidth + 8) / passo))
+    const vao = passo - a.offsetWidth
+    const cabem = Math.max(1, Math.floor((el.clientWidth + vao + 1) / passo))
     const parado = el.scrollLeft
     const alvo = parado + dir * cabem * passo
     el.scrollTo({ left: alvo, behavior: semAnimacao() ? 'auto' : 'smooth' })
