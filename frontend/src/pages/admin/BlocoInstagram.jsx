@@ -121,7 +121,7 @@ export default function BlocoInstagram({ token, onErro }) {
             {abertoId === p.id && (
               <div className="px-4 pb-4">
                 <GerenciadorFotos token={token} fotos={p.imagem ? [p.imagem] : []}
-                  titulo="Imagem do post" chamada="Escolher a imagem do post"
+                  titulo="Imagem do post" chamada="Escolher a imagem do post" unica proporcao={4 / 5}
                   aoMudar={(atualizar) => trocarImagem(p, atualizar)} />
               </div>
             )}

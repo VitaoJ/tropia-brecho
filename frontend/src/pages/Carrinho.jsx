@@ -3,34 +3,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { validarCupom, listarProdutos } from '../services/api'
 import {
-  formatarPreco, normalizarProduto, descreverCupom,
-  FRETE_GRATIS_ACIMA_DE, DESCONTO_PIX,
+  formatarPreco, normalizarProduto, descreverCupom, DESCONTO_PIX,
 } from '../utils/preco'
 import ProductCard from '../components/ProductCard'
+import Trilho, { LARGURA_PECA } from '../components/Trilho'
 import { otimizar } from '../utils/imagem'
 
 const CONTAINER = 'max-w-6xl mx-auto px-4 md:px-8'
-
-/* ─── Progresso do frete grátis ──────────────────────────────── */
-function BarraFrete({ valor, gratis = false }) {
-  const falta = gratis ? 0 : FRETE_GRATIS_ACIMA_DE - valor
-  const atingiu = falta <= 0
-  const progresso = gratis ? 100 : Math.min((valor / FRETE_GRATIS_ACIMA_DE) * 100, 100)
-
-  return (
-    <div className={`rounded-sm p-3 ${atingiu ? 'bg-[#d8f3dc]' : 'bg-[#f2ead9] border border-[#d6c8b3]'}`}>
-      <p className={`text-xs mb-2 ${atingiu ? 'text-[#2d6a4f]' : 'text-[#654a2b]'}`}>
-        {atingiu
-          ? <><strong className="font-medium">Frete grátis liberado!</strong> Você não paga entrega.</>
-          : <>Faltam <strong className="font-medium text-[#250000]">{formatarPreco(falta)}</strong> para frete grátis</>}
-      </p>
-      <div className="h-1.5 rounded-full bg-[#d6c8b3] overflow-hidden">
-        <div className="h-full rounded-full transition-all duration-500"
-          style={{ width: `${progresso}%`, background: atingiu ? '#2d6a4f' : '#ffc509' }} />
-      </div>
-    </div>
-  )
-}
 
 /* ─── Cupom ──────────────────────────────────────────────────── */
 function CampoCupom() {
@@ -118,9 +97,9 @@ function CombinaCom({ itens }) {
       <h2 className="text-xs md:text-sm tracking-[0.2em] text-[#654a2b] uppercase mb-3 md:mb-6">
         Combina com
       </h2>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-6">
-        {sugestoes.map(p => <ProductCard key={p.id} produto={p} />)}
-      </div>
+      <Trilho rotulo="Combina com" larguraItem={LARGURA_PECA}>
+        {sugestoes.map(p => <ProductCard key={p.id} produto={p} emFila />)}
+      </Trilho>
     </section>
   )
 }
@@ -130,7 +109,7 @@ export default function Carrinho() {
   const navigate = useNavigate()
   const {
     itens, remover, cupom, quantidade,
-    subtotal, descontoCupom, freteGratis, frete, totalCartao, totalPix, economiaPix,
+    subtotal, descontoCupom, frete, totalCartao, totalPix, economiaPix,
   } = useCart()
 
   if (quantidade === 0) {
@@ -202,7 +181,6 @@ export default function Carrinho() {
 
         {/* Resumo */}
         <aside className="md:w-80 flex-none mt-8 md:mt-0 md:sticky md:top-24 flex flex-col gap-4">
-          <BarraFrete valor={subtotal - descontoCupom} gratis={freteGratis} />
           <CampoCupom />
 
           <div className="border border-[#d6c8b3] rounded-sm p-4 bg-[#f2ead9] flex flex-col gap-2.5">

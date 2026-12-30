@@ -188,11 +188,11 @@ export default function Checkout() {
     if (quantidade === 0 && !finalizado.current) navigate('/carrinho', { replace: true })
   }, [quantidade, navigate])
 
-  // O frete deixa de ser fixo: vem da opção escolhida, já com a regra do
-  // frete grátis. Sem cotação ainda, cai no valor antigo do contexto.
+  // O frete deixa de ser fixo: vem da opção escolhida, já com o
+  // cupom de frete grátis, se houver. Sem cotação ainda, cai no valor antigo do contexto.
   const maisBarata = entrega.opcoes[0]?.preco ?? null
   const freteEscolhido = entrega.escolhida
-    ? calcularFrete(subtotal - descontoCupom, entrega.escolhida.preco, maisBarata, freteGratis)
+    ? calcularFrete(entrega.escolhida.preco, maisBarata, freteGratis)
     : frete
   const totalBase = forma === 'pix' ? totalPix - frete : totalCartao - frete
   const total = totalBase + freteEscolhido
@@ -406,7 +406,6 @@ export default function Checkout() {
                   aoEscolher={o => setEntrega(e => ({ ...e, escolhida: o }))}
                   carregando={entrega.carregando} erro={entrega.erro}
                   estimado={entrega.estimado}
-                  valorDoPedido={subtotal - descontoCupom}
                   freteGratis={freteGratis} />
               </div>
 

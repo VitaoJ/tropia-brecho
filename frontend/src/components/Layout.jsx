@@ -13,8 +13,6 @@ import Rodape from './Rodape'
 export default function Layout({ children, rodapeColado = false }) {
   return (
     <div className="min-h-screen bg-[#eae1d4] pb-[60px] md:pb-0">
-      {/* A barra de frete grátis mora dentro da Navbar, logo abaixo dela, para
-          acompanhar a rolagem junto do cabeçalho. */}
       <Navbar />
       <main>
         {children}

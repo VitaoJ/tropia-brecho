@@ -17,34 +17,37 @@ const PECA = `p.id, p.name, p.price, p.original_price, p.size, p.gender, p.condi
 
 /* ─── Público ──────────────────────────────────────────────────── */
 
-// GET /api/colecoes/home — a página inicial: capa e seções, em ordem.
+// GET /api/colecoes/home — a página inicial: capas e seções, em ordem.
 //
 // Uma requisição só para a home inteira: a capa é a primeira coisa que
 // aparece, e esperar várias respostas em sequência atrasaria a página.
 router.get('/home', async (_req, res) => {
   try {
-    const { rows: [capa] } = await query(
-      `SELECT c.id, c.nome, c.slug, c.chamada, c.foto_capa, c.peca_destaque_id,
-              (SELECT COUNT(*) FROM collection_products cp JOIN products p ON p.id = cp.product_id
-                WHERE cp.collection_id = c.id AND p.sold = FALSE)::int AS total
-         FROM collections c WHERE c.na_capa`
-    )
-
-    // A peça do cartão. Se a escolhida já foi vendida, entra a primeira
-    // disponível da coleção com foto: o cartão da capa não pode levar para
+    // A peça do cartão de cada capa. Se a escolhida já foi vendida, entra a
+    // mais nova disponível da coleção com foto: o cartão não pode levar para
     // uma peça que não se compra mais.
-    let destaque = null
-    if (capa) {
-      const { rows: [p] } = await query(
-        `SELECT p.id, p.name, p.images FROM products p
-          WHERE p.sold = FALSE AND cardinality(p.images) > 0
-            AND (p.id = $2 OR p.id IN (SELECT product_id FROM collection_products
-                                        WHERE collection_id = $1))
-          ORDER BY (p.id = $2) DESC, p.created_at DESC LIMIT 1`,
-        [capa.id, capa.peca_destaque_id]
-      )
-      if (p) destaque = { id: p.id, nome: p.name, imagem: p.images[0] }
-    }
+    const { rows: linhas } = await query(
+      `SELECT c.nome, c.slug, c.chamada, c.foto_capa, c.foto_capa_celular,
+              (SELECT COUNT(*) FROM collection_products cp JOIN products p ON p.id = cp.product_id
+                WHERE cp.collection_id = c.id AND p.sold = FALSE)::int AS total,
+              d.id AS destaque_id, d.name AS destaque_nome, d.images[1] AS destaque_imagem
+         FROM collections c
+         LEFT JOIN LATERAL (
+           SELECT p.id, p.name, p.images FROM products p
+            WHERE p.sold = FALSE AND cardinality(p.images) > 0
+              AND (p.id = c.peca_destaque_id
+                   OR p.id IN (SELECT product_id FROM collection_products WHERE collection_id = c.id))
+            ORDER BY (p.id = c.peca_destaque_id) DESC NULLS LAST, p.created_at DESC LIMIT 1
+         ) d ON TRUE
+        WHERE c.na_capa
+        ORDER BY c.capa_posicao, c.created_at`
+    )
+    const capas = linhas.map(c => ({
+      nome: c.nome, slug: c.slug, chamada: c.chamada, total: c.total,
+      foto: c.foto_capa, foto_celular: c.foto_capa_celular,
+      destaque: c.destaque_id
+        ? { id: c.destaque_id, nome: c.destaque_nome, imagem: c.destaque_imagem } : null,
+    }))
 
     const { rows: secoes } = await query(
       `SELECT s.tipo, c.id AS colecao_id, c.nome, c.slug, c.chamada
@@ -75,10 +78,10 @@ router.get('/home', async (_req, res) => {
       : { rows: [] }
 
     res.json({
-      capa: capa ? {
-        nome: capa.nome, slug: capa.slug, chamada: capa.chamada,
-        foto: capa.foto_capa, total: capa.total, destaque,
-      } : null,
+      capas,
+      // Quem estiver com o site aberto na hora de uma publicação ainda roda a
+      // versão que conhece uma capa só.
+      capa: capas[0] ?? null,
       secoes: secoes
         .map(s => s.tipo === 'instagram' ? { tipo: 'instagram', posts }
           : s.tipo !== 'colecao' ? { tipo: s.tipo } : {
@@ -176,10 +179,11 @@ router.post('/', requireAdmin, async (req, res) => {
     const colecao = await transacao(async (c) => {
       const slug = await slugLivre(c, req.body.nome)
       const { rows: [nova] } = await c.query(
-        `INSERT INTO collections (nome, slug, chamada, foto_capa, peca_destaque_id)
-         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        `INSERT INTO collections (nome, slug, chamada, foto_capa, foto_capa_celular, peca_destaque_id)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
         [texto(req.body.nome), slug, texto(req.body.chamada) || null,
-         texto(req.body.foto_capa) || null, texto(req.body.peca_destaque_id) || null]
+         texto(req.body.foto_capa) || null, texto(req.body.foto_capa_celular) || null,
+         texto(req.body.peca_destaque_id) || null]
       )
       await trocarPecas(c, nova.id, req.body.pecas ?? [])
       await c.query(
@@ -217,6 +221,25 @@ router.put('/home/ordem', requireAdmin, async (req, res) => {
   }
 })
 
+// PUT /api/colecoes/capas/ordem — { ids: [...] } na ordem em que se alternam
+router.put('/capas/ordem', requireAdmin, async (req, res) => {
+  const ids = req.body.ids
+  if (!Array.isArray(ids) || ids.some(id => !UUID.test(String(id)))) {
+    return res.status(400).json({ erro: 'Ordem inválida' })
+  }
+  try {
+    await transacao(async (c) => {
+      for (const [posicao, id] of ids.entries()) {
+        await c.query('UPDATE collections SET capa_posicao = $1 WHERE id = $2 AND na_capa', [posicao, id])
+      }
+    })
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('PUT /colecoes/capas/ordem:', err)
+    res.status(500).json({ erro: 'Erro ao salvar a ordem das capas' })
+  }
+})
+
 // PUT /api/colecoes/:id — editar. Só mexe no que vier no corpo.
 router.put('/:id', requireAdmin, async (req, res) => {
   if (!UUID.test(req.params.id)) return res.status(404).json({ erro: 'Coleção não encontrada' })
@@ -244,6 +267,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
       }
       if ('chamada' in req.body) campos.chamada = texto(req.body.chamada) || null
       if ('foto_capa' in req.body) campos.foto_capa = texto(req.body.foto_capa) || null
+      if ('foto_capa_celular' in req.body) campos.foto_capa_celular = texto(req.body.foto_capa_celular) || null
       if ('peca_destaque_id' in req.body) campos.peca_destaque_id = texto(req.body.peca_destaque_id) || null
 
       const chaves = Object.keys(campos)
@@ -265,25 +289,40 @@ router.put('/:id', requireAdmin, async (req, res) => {
   }
 })
 
-// POST /api/colecoes/:id/capa — leva a coleção para a capa da home.
+// POST /api/colecoes/:id/capa — { na_capa: true|false }
+// Põe a coleção no rodízio de capas (no fim da fila) ou tira dele.
 router.post('/:id/capa', requireAdmin, async (req, res) => {
   if (!UUID.test(req.params.id)) return res.status(404).json({ erro: 'Coleção não encontrada' })
+  const entrar = req.body?.na_capa !== false
   try {
     const resultado = await transacao(async (c) => {
+      // Trava todas as capas: duas pessoas tirando as duas últimas ao mesmo
+      // tempo deixariam a home sem nenhuma.
+      const { rows: capas } = await c.query(
+        'SELECT id, capa_posicao FROM collections WHERE na_capa FOR UPDATE')
       const { rows: [col] } = await c.query('SELECT * FROM collections WHERE id = $1', [req.params.id])
       if (!col) return { status: 404, erro: 'Coleção não encontrada' }
+      if (col.na_capa === entrar) return { status: 200 }
+
+      if (!entrar) {
+        if (capas.length === 1) {
+          return { status: 400, erro: 'A home precisa de pelo menos uma capa. Ponha outra antes de tirar esta.' }
+        }
+        await c.query('UPDATE collections SET na_capa = FALSE WHERE id = $1', [col.id])
+        return { status: 200 }
+      }
+
       if (col.arquivada) return { status: 400, erro: 'Desarquive a coleção antes de levá-la para a capa' }
       if (!col.foto_capa) return { status: 400, erro: 'Coloque uma foto de fundo antes de levar para a capa' }
-      // Tira a atual antes: o índice único não deixa duas capas nem por um instante.
-      await c.query('UPDATE collections SET na_capa = FALSE WHERE na_capa AND id <> $1', [col.id])
-      await c.query('UPDATE collections SET na_capa = TRUE WHERE id = $1', [col.id])
+      const ultima = Math.max(-1, ...capas.map(x => x.capa_posicao))
+      await c.query('UPDATE collections SET na_capa = TRUE, capa_posicao = $1 WHERE id = $2', [ultima + 1, col.id])
       return { status: 200 }
     })
     if (resultado.erro) return res.status(resultado.status).json({ erro: resultado.erro })
     res.json({ ok: true })
   } catch (err) {
     console.error('POST /colecoes/:id/capa:', err)
-    res.status(500).json({ erro: 'Erro ao trocar a capa' })
+    res.status(500).json({ erro: 'Erro ao mudar as capas' })
   }
 })
 
@@ -295,7 +334,7 @@ router.post('/:id/arquivar', requireAdmin, async (req, res) => {
     const { rows: [col] } = await query('SELECT na_capa FROM collections WHERE id = $1', [req.params.id])
     if (!col) return res.status(404).json({ erro: 'Coleção não encontrada' })
     if (arquivar && col.na_capa) {
-      return res.status(400).json({ erro: 'Esta coleção está na capa. Leve outra para a capa antes de arquivar.' })
+      return res.status(400).json({ erro: 'Esta coleção está na capa. Tire da capa antes de arquivar.' })
     }
     await query('UPDATE collections SET arquivada = $1 WHERE id = $2', [arquivar, req.params.id])
     res.json({ ok: true })
@@ -312,7 +351,7 @@ router.delete('/:id', requireAdmin, async (req, res) => {
     const { rows: [col] } = await query('SELECT na_capa FROM collections WHERE id = $1', [req.params.id])
     if (!col) return res.status(404).json({ erro: 'Coleção não encontrada' })
     if (col.na_capa) {
-      return res.status(400).json({ erro: 'Esta coleção está na capa. Leve outra para a capa antes de excluir.' })
+      return res.status(400).json({ erro: 'Esta coleção está na capa. Tire da capa antes de excluir.' })
     }
     await query('DELETE FROM collections WHERE id = $1', [req.params.id])
     res.json({ ok: true })

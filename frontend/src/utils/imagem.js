@@ -1,4 +1,5 @@
 // Preparo e entrega de imagens.
+import { trechoDoAjuste } from './edicaoFoto'
 
 // Teto permanente de qualidade: o que se perde aqui não volta nunca, porque
 // o Cloudinary só guarda o que a gente sobe. A entrega é que aperta os bytes.
@@ -90,8 +91,11 @@ const trocarExtensao = (nome) => nome.replace(/\.[^.]+$/, '') + '.jpg'
 export function otimizar(url, largura = 800, qualidade = 'auto') {
   if (typeof url !== 'string' || !url.includes('/image/upload/')) return url
   if (url.includes('f_auto')) return url   // já otimizada, não empilha
-  return url.replace('/image/upload/',
-    `/image/upload/f_auto,q_${qualidade},c_limit,w_${Math.round(largura)}/`)
+  // Foto com recorte ou rotação: o tamanho entra DEPOIS do ajuste. Antes, o
+  // recorte mediria os pixels de uma foto já encolhida e pegaria outro pedaço.
+  const antes = `/image/upload/${trechoDoAjuste(url)}`
+  return url.replace(antes,
+    `${antes}f_auto,q_${qualidade},c_limit,w_${Math.round(largura)}/`)
 }
 
 /**

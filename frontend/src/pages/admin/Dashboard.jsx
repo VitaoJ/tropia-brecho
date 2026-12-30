@@ -88,8 +88,11 @@ function FormPeca({ inicial, categorias, onSalvar, onFechar, salvando, token, su
   const rotulo = ROTULO
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4" onClick={onFechar}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()}
+    /* Clicar fora não fecha: soltar o mouse fora do quadro ao selecionar um
+       texto também conta como clique, e levava embora tudo o que já estava
+       preenchido. Para sair, CANCELAR. */
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4">
+      <form onSubmit={submit}
         className="bg-[#f2ead9] md:border border-[#d6c8b3] rounded-t-xl md:rounded-sm p-5 md:p-6 w-full max-w-lg max-h-[92vh] md:max-h-[90vh] overflow-y-auto flex flex-col gap-3">
         <div className="w-10 h-1 rounded-full bg-[#d6c8b3] mx-auto mb-2 md:hidden" />
         <h2 className="text-lg text-[#250000] mb-1">
@@ -244,8 +247,8 @@ function FormCupom({ onSalvar, onFechar, salvando }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4" onClick={onFechar}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()}
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4">
+      <form onSubmit={submit}
         className="bg-[#f2ead9] md:border border-[#d6c8b3] rounded-t-xl md:rounded-sm p-5 md:p-6 w-full max-w-md max-h-[92vh] overflow-y-auto flex flex-col gap-3">
         <div className="w-10 h-1 rounded-full bg-[#d6c8b3] mx-auto mb-2 md:hidden" />
         <h2 className="text-lg text-[#250000] mb-1">

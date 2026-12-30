@@ -4,9 +4,9 @@
 //   2. em outro terminal:  npm run teste:colecoes
 //
 // O .env aponta para o banco de produção. O teste cria coleções descartáveis
-// ("teste-col-…"), troca a capa por alguns segundos e devolve tudo no fim —
-// inclusive se quebrar no meio (bloco finally). Rodar com a loja no ar faz a
-// capa piscar para a coleção de teste durante esses segundos.
+// ("teste-col-…"), põe uma delas na capa por alguns segundos e devolve tudo no
+// fim — inclusive se quebrar no meio (bloco finally). Com a loja no ar, quem
+// abrir a home nesses segundos pode ver a coleção de teste entre as capas.
 import dotenv from 'dotenv'
 import { pool } from '../src/db.js'
 import { tokenDeTeste } from './tokenDeTeste.js'
@@ -28,10 +28,10 @@ const chamar = (metodo, rota, corpo, headers = admin) =>
 const home = () => chamar('GET', '/colecoes/home', null, {}).then(r => r.corpo)
 
 // ── preparo: o estado para devolver no fim ─────────────────────────
-const { rows: [capaOriginal] } = await pool.query('SELECT id FROM collections WHERE na_capa')
+const { rows: capasOriginais } = await pool.query('SELECT id, capa_posicao FROM collections WHERE na_capa ORDER BY capa_posicao, created_at')
 const { rows: ordemOriginal } = await pool.query('SELECT id, posicao, visivel FROM home_secoes')
 const { rows: disponiveis } = await pool.query(
-  `SELECT id, name, tags FROM products WHERE sold = FALSE AND cardinality(images) > 0
+  `SELECT id, name, tags, gender, category_id FROM products WHERE sold = FALSE AND cardinality(images) > 0
     ORDER BY created_at DESC LIMIT 2`)
 if (disponiveis.length < 2) { console.error('Precisa de 2 peças disponíveis com foto'); process.exit(1) }
 const [a, b] = disponiveis
@@ -71,14 +71,24 @@ try {
   r = await chamar('POST', `/colecoes/${col.id}/capa`)
   checar('com foto vai', r.status === 200, JSON.stringify(r.corpo))
   h = await home()
-  checar('home mostra a capa nova', h.capa?.slug === col.slug)
-  checar('cartão mostra a peça escolhida', h.capa?.destaque?.id === b.id)
-  const { rows: [{ n }] } = await pool.query('SELECT COUNT(*)::int n FROM collections WHERE na_capa')
-  checar('uma capa só', n === 1, `${n}`)
+  const minhaCapa = (x) => x.capas.find(c => c.slug === col.slug)
+  checar('entra no fim da fila, sem tirar as outras',
+    h.capas.length === capasOriginais.length + 1 && h.capas.at(-1).slug === col.slug, JSON.stringify(h.capas.map(c => c.slug)))
+  checar('cartão mostra a peça escolhida', minhaCapa(h)?.destaque?.id === b.id)
+  checar('site antigo continua recebendo uma capa', h.capa?.slug === h.capas[0].slug)
+  await chamar('POST', `/colecoes/${col.id}/capa`, { na_capa: true })
+  checar('pôr de novo não duplica nem muda de lugar', (await home()).capas.length === h.capas.length)
+
+  await chamar('PUT', '/colecoes/capas/ordem', { ids: [col.id, ...capasOriginais.map(c => c.id)] })
+  checar('a ordem das capas vale na home', (await home()).capas[0].slug === col.slug)
+  checar('ordem de capas inválida → 400', (await chamar('PUT', '/colecoes/capas/ordem', { ids: ['x'] })).status === 400)
+
+  await chamar('PUT', `/colecoes/${col.id}`, { foto_capa_celular: FOTO })
+  checar('foto do celular vai para a home', minhaCapa(await home())?.foto_celular === FOTO)
 
   await pool.query('UPDATE products SET sold = TRUE WHERE id = $1', [b.id])
   h = await home()
-  checar('peça do cartão vendida → cartão troca sozinho', h.capa?.destaque?.id === a.id, h.capa?.destaque?.nome)
+  checar('peça do cartão vendida → cartão troca sozinho', minhaCapa(h)?.destaque?.id === a.id, minhaCapa(h)?.destaque?.nome)
   checar('e ela sai da faixa', !h.secoes.find(s => s.slug === col.slug)?.pecas.some(p => p.id === b.id))
   await pool.query('UPDATE products SET sold = FALSE WHERE id = $1', [b.id])
 
@@ -98,7 +108,12 @@ try {
   checar('esconder tira da home', !(await home()).secoes.some(s => s.slug === col.slug))
   checar('ordem inválida → 400', (await chamar('PUT', '/colecoes/home/ordem', { secoes: [{ id: 'x' }] })).status === 400)
 
-  await chamar('POST', `/colecoes/${capaOriginal.id}/capa`)
+  r = await chamar('POST', `/colecoes/${col.id}/capa`, { na_capa: false })
+  checar('sai da capa e as outras ficam', r.status === 200 && (await home()).capas.length === capasOriginais.length)
+  if (capasOriginais.length === 1) {
+    r = await chamar('POST', `/colecoes/${capasOriginais[0].id}/capa`, { na_capa: false })
+    checar('a última capa não sai', r.status === 400, JSON.stringify(r.corpo))
+  }
   await chamar('PUT', '/colecoes/home/ordem', { secoes: nova.map(s => ({ id: s.id, visivel: true })) })
   r = await chamar('POST', `/colecoes/${col.id}/arquivar`, { arquivada: true })
   checar('fora da capa, arquiva', r.status === 200)
@@ -115,6 +130,22 @@ try {
   checar('catálogo acha pela tag, em qualquer caixa', r.corpo.produtos?.some(p => p.id === a.id))
   r = await chamar('GET', `/produtos/${a.id}`, null, {})
   checar('página da peça recebe as tags', r.corpo.produto?.tags?.includes('customizada'))
+
+  // ── 4b. unissex ──────────────────────────────────────────────────
+  console.log('\n4b. Unissex')
+  const { rows: cats } = await pool.query('SELECT id, slug FROM categories')
+  const cat = (slug) => cats.find(c => c.slug === slug).id
+  const acha = async (filtro, id) => (await chamar('GET', `/produtos?limite=100&${filtro}`, null, {})).corpo.produtos.some(p => p.id === id)
+  await pool.query("UPDATE products SET gender = 'unissex', category_id = $1 WHERE id = $2", [cat('masculino'), a.id])
+  await pool.query("UPDATE products SET gender = 'masculino', category_id = $1 WHERE id = $2", [cat('masculino'), b.id])
+  checar('unissex aparece na categoria feminino', await acha('categoria=feminino', a.id))
+  checar('e na masculino', await acha('categoria=masculino', a.id))
+  checar('e nos dois gêneros', await acha('genero=feminino', a.id) && await acha('genero=masculino', a.id))
+  checar('e continua em unissex', await acha('genero=unissex', a.id))
+  checar('mas não em calçados', !(await acha('categoria=calcados', a.id)))
+  checar('masculina não vaza para feminino', !(await acha('categoria=feminino', b.id)) && !(await acha('genero=feminino', b.id)))
+  checar('nem para unissex', !(await acha('genero=unissex', b.id)))
+  checar('com outro filtro junto, os dois valem', !(await acha('categoria=feminino&busca=zzzz', a.id)))
 
   // ── 5. instagram ─────────────────────────────────────────────────
   console.log('\n5. Instagram')
@@ -140,16 +171,22 @@ try {
   await pool.query("DELETE FROM instagram_posts WHERE url LIKE '%/TESTEcol%'")
   await pool.query('UPDATE products SET sold = FALSE WHERE id = ANY($1::uuid[])', [[a.id, b.id]])
   await pool.query('UPDATE products SET tags = $1 WHERE id = $2', [a.tags, a.id])
-  await pool.query('UPDATE collections SET na_capa = FALSE WHERE na_capa AND id <> $1', [capaOriginal.id])
-  await pool.query('UPDATE collections SET na_capa = TRUE WHERE id = $1', [capaOriginal.id])
+  for (const p of [a, b]) {
+    await pool.query('UPDATE products SET gender = $1, category_id = $2 WHERE id = $3', [p.gender, p.category_id, p.id])
+  }
   await pool.query("DELETE FROM collections WHERE nome LIKE 'teste-col-%'")
+  for (const c of capasOriginais) {
+    await pool.query('UPDATE collections SET na_capa = TRUE, capa_posicao = $1 WHERE id = $2', [c.capa_posicao, c.id])
+  }
   for (const s of ordemOriginal) {
     await pool.query('UPDATE home_secoes SET posicao = $1, visivel = $2 WHERE id = $3', [s.posicao, s.visivel, s.id])
   }
   const { rows: [sobra] } = await pool.query(
     `SELECT (SELECT COUNT(*) FROM collections WHERE nome LIKE 'teste-col-%')::int AS colecoes,
-            (SELECT id FROM collections WHERE na_capa) = $1 AS capa_de_volta`, [capaOriginal.id])
-  checar('nada sobrou e a capa voltou', sobra.colecoes === 0 && sobra.capa_de_volta, JSON.stringify(sobra))
+            (SELECT ARRAY_AGG(id) FROM collections WHERE na_capa) <@ $1::uuid[]
+            AND (SELECT COUNT(*) FROM collections WHERE na_capa) = CARDINALITY($1::uuid[]) AS capa_de_volta`,
+    [capasOriginais.map(c => c.id)])
+  checar('nada sobrou e as capas voltaram', sobra.colecoes === 0 && sobra.capa_de_volta, JSON.stringify(sobra))
   await pool.end()
 }
 

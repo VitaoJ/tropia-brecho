@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import ConfirmarAcao from '@/components/admin/ConfirmarAcao'
 import {
-  listarColecoes, criarColecao, atualizarColecao, levarParaCapa,
+  listarColecoes, criarColecao, atualizarColecao, mudarCapa, ordenarCapas,
   arquivarColecao, excluirColecao, salvarOrdemHome, listarEstoque,
 } from '../../services/api'
 import { otimizar } from '../../utils/imagem'
+import { ehCloudinary } from '../../utils/edicaoFoto'
+import EditorFoto from '@/components/admin/EditorFoto'
 import { formatarPreco } from '../../utils/preco'
 import GerenciadorFotos from './GerenciadorFotos'
 import BlocoInstagram from './BlocoInstagram'
@@ -20,12 +22,20 @@ const NOME_FIXA = {
   instagram: 'Instagram',
 }
 
-const VAZIA = { nome: '', chamada: '', foto: [], peca_destaque_id: '', pecas: [] }
+const VAZIA = { nome: '', chamada: '', foto: [], foto_celular: '', peca_destaque_id: '', pecas: [] }
+
+// As duas formas da capa: deitada no computador, em pé no celular. São as
+// medidas da faixa na home numa tela comum de cada um.
+const QUADROS_DA_CAPA = [
+  { chave: 'computador', rotulo: 'Computador', proporcao: 2.2 },
+  { chave: 'celular', rotulo: 'Celular', proporcao: 5 / 7 },
+]
 
 /* ─── Formulário da coleção ──────────────────────────────────── */
 function Form({ inicial, estoque, onSalvar, onFechar, salvando, token }) {
   const [form, setForm] = useState(inicial)
   const [busca, setBusca] = useState('')
+  const [ajustandoCapa, setAjustandoCapa] = useState(false)
   const campo = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   const marcada = (id) => form.pecas.includes(id)
@@ -53,14 +63,18 @@ function Form({ inicial, estoque, onSalvar, onFechar, salvando, token }) {
       nome: form.nome,
       chamada: form.chamada,
       foto_capa: form.foto[0] ?? null,
+      foto_capa_celular: form.foto[0] ? form.foto_celular || null : null,
       peca_destaque_id: form.peca_destaque_id || null,
       pecas: form.pecas,
     })
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4" onClick={onFechar}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()}
+    /* Clicar fora não fecha: soltar o mouse fora do quadro ao selecionar um
+       texto também conta como clique, e levava embora tudo o que já estava
+       preenchido. Para sair, CANCELAR. */
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4">
+      <form onSubmit={submit}
         className="bg-[#f2ead9] md:border border-[#d6c8b3] rounded-t-xl md:rounded-sm p-5 md:p-6 w-full max-w-lg max-h-[92vh] overflow-y-auto flex flex-col gap-3">
         <div className="w-10 h-1 rounded-full bg-[#d6c8b3] mx-auto mb-2 md:hidden" />
         <h2 className="text-lg text-[#250000] mb-1">
@@ -87,10 +101,38 @@ function Form({ inicial, estoque, onSalvar, onFechar, salvando, token }) {
         <div className="flex flex-col gap-1">
           <GerenciadorFotos token={token} fotos={form.foto.slice(0, 1)}
             titulo="Foto de fundo da capa" chamada="Escolher a foto da capa"
-            aoMudar={(atualizar) => setForm(f => ({ ...f, foto: atualizar(f.foto).slice(-1) }))} />
+            unica aoAjustar={() => setAjustandoCapa(true)}
+            aoMudar={(atualizar) => setForm(f => {
+              const foto = atualizar(f.foto).slice(-1)
+              // Foto nova começa sem o recorte do celular da anterior.
+              return { ...f, foto, foto_celular: foto[0] === f.foto[0] ? f.foto_celular : '' }
+            })} />
           <span className="text-[11px] text-[#654a2b] opacity-70">
             Só precisa se a coleção for para a capa. Use foto deitada, com a peça vestida.
+            Em Ajustar você escolhe o enquadramento no computador e no celular.
           </span>
+          {ajustandoCapa && ehCloudinary(form.foto[0]) && (
+            <EditorFoto url={form.foto[0]} titulo="Ajustar a capa" cheia foco={0.38}
+              quadros={QUADROS_DA_CAPA.map(q => ({
+                ...q,
+                valor: q.chave === 'celular' ? form.foto_celular : form.foto[0],
+              }))}
+              dica="Arraste para posicionar. Em telas mais largas ou mais altas, a borda corta um pouco mais."
+              legenda={(chave) => (
+                <div aria-hidden="true" className="absolute inset-0 pointer-events-none flex items-end
+                  bg-gradient-to-t from-[#250000]/80 via-[#250000]/20 to-transparent">
+                  <span className={`font-black italic tracking-[-0.055em] leading-none text-[#eae1d4] pb-[10%]
+                    ${chave === 'celular' ? 'pl-[5%] text-3xl' : 'pl-[12%] text-4xl md:text-5xl'}`}>
+                    {form.nome}
+                  </span>
+                </div>
+              )}
+              aoAplicar={({ computador, celular }) => {
+                setForm(f => ({ ...f, foto: [computador], foto_celular: celular }))
+                setAjustandoCapa(false)
+              }}
+              aoFechar={() => setAjustandoCapa(false)} />
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -154,7 +196,7 @@ function Form({ inicial, estoque, onSalvar, onFechar, salvando, token }) {
 }
 
 /* ─── Ordem da página inicial ────────────────────────────────── */
-function OrdemHome({ secoes, colecoes, capa, aoMudar }) {
+function OrdemHome({ secoes, colecoes, capas, aoMudar, aoOrdenarCapas, aoTirarCapa }) {
   const nome = (s) => s.tipo === 'colecao'
     ? colecoes.find(c => c.id === s.collection_id)?.nome ?? '—'
     : NOME_FIXA[s.tipo]
@@ -165,6 +207,11 @@ function OrdemHome({ secoes, colecoes, capa, aoMudar }) {
     const nova = [...secoes]
     ;[nova[i], nova[j]] = [nova[j], nova[i]]
     aoMudar(nova)
+  }
+  const moverCapa = (i, passo) => {
+    const ids = capas.map(c => c.id)
+    ;[ids[i], ids[i + passo]] = [ids[i + passo], ids[i]]
+    aoOrdenarCapas(ids)
   }
   const alternar = (i) => aoMudar(secoes.map((s, k) => k === i ? { ...s, visivel: !s.visivel } : s))
 
@@ -178,10 +225,33 @@ function OrdemHome({ secoes, colecoes, capa, aoMudar }) {
       </div>
 
       <ol>
-        <li className="flex flex-col justify-center px-4 min-h-14 py-2 border-b border-[#d6c8b3] bg-[#eae1d4]">
-          <span className="text-sm text-[#250000] truncate">{capa?.nome ?? 'nenhuma'}</span>
-          <span className="text-[10px] tracking-[0.16em] text-[#654a2b]">CAPA · sempre a primeira</span>
-        </li>
+        {capas.map((c, i) => (
+          <li key={c.id} className="flex items-center gap-1 pl-4 pr-1 min-h-14 py-1 border-b border-[#d6c8b3] bg-[#eae1d4]">
+            <span className="flex-1 min-w-0 flex flex-col">
+              <span className="text-sm text-[#250000] truncate">{c.nome}</span>
+              <span className="text-[10px] tracking-[0.16em] text-[#654a2b]">
+                {capas.length > 1 ? `CAPA ${i + 1} DE ${capas.length} · 15 s cada` : 'CAPA · ponha outra para alternar'}
+              </span>
+            </span>
+            {capas.length > 1 && (
+              <>
+                <button onClick={() => aoTirarCapa(c)}
+                  className="h-11 px-2 text-[11px] text-[#654a2b] underline underline-offset-2 flex-none">
+                  tirar
+                </button>
+                <button onClick={() => moverCapa(i, -1)} disabled={i === 0} aria-label={`Subir a capa ${c.nome}`}
+                  className="w-11 h-11 flex items-center justify-center text-[#250000] disabled:opacity-25 flex-none">↑</button>
+                <button onClick={() => moverCapa(i, 1)} disabled={i === capas.length - 1} aria-label={`Descer a capa ${c.nome}`}
+                  className="w-11 h-11 flex items-center justify-center text-[#250000] disabled:opacity-25 flex-none">↓</button>
+              </>
+            )}
+          </li>
+        ))}
+        {capas.length === 0 && (
+          <li className="px-4 min-h-14 py-2 flex items-center text-sm text-[#654a2b] border-b border-[#d6c8b3]">
+            Nenhuma coleção na capa
+          </li>
+        )}
         {secoes.map((s, i) => {
           const arquivada = s.tipo === 'colecao' && colecoes.find(c => c.id === s.collection_id)?.arquivada
           if (arquivada) return null
@@ -259,11 +329,13 @@ export default function SecaoColecoes({ token, onErro }) {
     try { await fn(c); await carregar() }
     catch (e) { onErro(e.message) }
   }
-  const paraCapa = acao(c => levarParaCapa(c.id, token))
+  const paraCapa = acao(c => mudarCapa(c.id, !c.na_capa, token))
+  const mudarOrdemCapas = acao(ids => ordenarCapas(ids, token))
   const arquivar = acao(c => arquivarColecao(c.id, !c.arquivada, token))
   const excluir = acao(async (c) => { setParaExcluir(null); await excluirColecao(c.id, token) })
 
-  const capa = colecoes.find(c => c.na_capa)
+  const capas = colecoes.filter(c => c.na_capa)
+    .sort((a, b) => a.capa_posicao - b.capa_posicao || a.created_at.localeCompare(b.created_at))
   const ativas = colecoes.filter(c => !c.arquivada)
   const arquivadas = colecoes.filter(c => c.arquivada)
   const disponiveis = (c) => estoque.filter(p => c.pecas.includes(p.id) && !p.sold).length
@@ -272,6 +344,7 @@ export default function SecaoColecoes({ token, onErro }) {
     id: c.id,
     inicial: {
       nome: c.nome, chamada: c.chamada ?? '', foto: c.foto_capa ? [c.foto_capa] : [],
+      foto_celular: c.foto_capa_celular ?? '',
       peca_destaque_id: c.peca_destaque_id ?? '', pecas: c.pecas,
     },
   })
@@ -306,10 +379,10 @@ export default function SecaoColecoes({ token, onErro }) {
 
           <div className="flex flex-wrap gap-x-4 gap-y-1 mt-auto pt-2 text-xs">
             <button onClick={() => editar(c)} className={LINK}>Editar</button>
-            {!c.na_capa && !c.arquivada && (
+            {!c.arquivada && (!c.na_capa || capas.length > 1) && (
               <button onClick={() => paraCapa(c)} className={LINK}
                 title={c.foto_capa ? '' : 'Precisa de foto de fundo'}>
-                Levar para a capa
+                {c.na_capa ? 'Tirar da capa' : 'Pôr na capa'}
               </button>
             )}
             {!c.na_capa && (
@@ -334,7 +407,7 @@ export default function SecaoColecoes({ token, onErro }) {
         <div>
           <h1 className="text-xl md:text-2xl text-[#250000]">Coleções</h1>
           <p className="text-xs text-[#654a2b] mt-0.5">
-            {ativas.length} ativa(s){capa ? ` · na capa: ${capa.nome}` : ''}
+            {ativas.length} ativa(s){capas.length > 0 ? ` · na capa: ${capas.map(c => c.nome).join(', ')}` : ''}
           </p>
         </div>
         <button onClick={() => setModal({ id: null, inicial: VAZIA })}
@@ -343,7 +416,8 @@ export default function SecaoColecoes({ token, onErro }) {
         </button>
       </div>
 
-      <OrdemHome secoes={secoes} colecoes={colecoes} capa={capa} aoMudar={mudarOrdem} />
+      <OrdemHome secoes={secoes} colecoes={colecoes} capas={capas} aoMudar={mudarOrdem}
+        aoOrdenarCapas={mudarOrdemCapas} aoTirarCapa={paraCapa} />
 
       <ul className="flex flex-col gap-3">
         {ativas.map(cartao)}

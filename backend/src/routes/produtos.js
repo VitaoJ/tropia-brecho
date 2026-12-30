@@ -34,9 +34,13 @@ router.get('/', async (req, res) => {
                               WHERE c.slug = $${valores.length})`)
     }
 
+    // Peça unissex serve aos dois: aparece em Feminino e em Masculino, tanto
+    // na categoria quanto no gênero, além de onde ela já está cadastrada.
+    const ouUnissex = (v) => ['feminino', 'masculino'].includes(v) ? " OR p.gender = 'unissex'" : ''
+
     if (categoria) {
       valores.push(categoria)
-      filtros.push(`c.slug = $${valores.length}`)
+      filtros.push(`(c.slug = $${valores.length}${ouUnissex(categoria)})`)
     }
     if (tamanho) {
       // O filtro do site tem lista fixa (PP–GG, 35–44), mas o tamanho é
@@ -46,7 +50,7 @@ router.get('/', async (req, res) => {
     }
     if (genero) {
       valores.push(genero)
-      filtros.push(`p.gender = $${valores.length}`)
+      filtros.push(`(p.gender = $${valores.length}${ouUnissex(genero)})`)
     }
     if (condicao) {
       valores.push(condicao)

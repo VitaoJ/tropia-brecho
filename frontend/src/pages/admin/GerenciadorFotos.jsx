@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { subirFoto, configUpload, recortarFundo } from '../../services/api'
 import { prepararFoto, otimizar, publicIdDaUrl } from '../../utils/imagem'
+import { comAjusteDe, ehCloudinary } from '../../utils/edicaoFoto'
+import EditorFoto from '../../components/admin/EditorFoto'
 
 /**
- * Fotos da peça: subir, reordenar e remover.
+ * Fotos da peça: subir, ajustar, reordenar e remover.
  *
  * A ordem é o que o site usa — a primeira foto é a capa que aparece no
  * catálogo. Por isso ela leva um selo, em vez de a regra ficar só na cabeça
@@ -13,8 +15,14 @@ import { prepararFoto, otimizar, publicIdDaUrl } from '../../utils/imagem'
  * arrastar disputa com o rolar da página e erra na mão de qualquer um.
  */
 // `titulo` e `chamada` trocam os textos quando o uploader serve a outra
-// coisa que não as fotos de uma peça (a foto de capa de uma coleção).
-export default function GerenciadorFotos({ fotos, aoMudar, token, titulo = 'Fotos', chamada = 'Escolher fotos da peça' }) {
+// coisa que não as fotos de uma peça (a foto de capa de uma coleção). Nesses
+// casos a foto é `unica`: não há ordem nem capa entre elas. `proporcao` é a do
+// quadro em que ela aparece no site; quem precisa de um ajuste próprio (a capa,
+// com computador e celular) passa `aoAjustar` e abre o seu editor.
+export default function GerenciadorFotos({
+  fotos, aoMudar, token, titulo = 'Fotos', chamada = 'Escolher fotos da peça',
+  unica = false, proporcao = 1, aoAjustar,
+}) {
   const [enviando, setEnviando] = useState([])   // { id, nome, progresso, erro }
   const [configurado, setConfigurado] = useState(null)
   const [arrastando, setArrastando] = useState(false)
@@ -22,6 +30,7 @@ export default function GerenciadorFotos({ fotos, aoMudar, token, titulo = 'Foto
   const [urlColada, setUrlColada] = useState('')
   const [recortando, setRecortando] = useState(null)   // índice da foto em recorte
   const [erroRecorte, setErroRecorte] = useState(null)
+  const [ajustando, setAjustando] = useState(null)     // índice da foto no editor
   const entrada = useRef(null)
 
   useEffect(() => {
@@ -73,16 +82,25 @@ export default function GerenciadorFotos({ fotos, aoMudar, token, titulo = 'Foto
   // para a nova — a antiga fica no Cloudinary caso seja preciso voltar.
   async function recortar(i) {
     const id = publicIdDaUrl(fotos[i])
-    if (!id) { setErroRecorte('Só dá para recortar fotos enviadas pelo painel'); return }
+    if (!id) { setErroRecorte('Só dá para trocar o fundo de fotos enviadas pelo painel'); return }
     setRecortando(i); setErroRecorte(null)
     try {
       const { url } = await recortarFundo(id, token)
-      aoMudar(atual => atual.map((f, idx) => idx === i ? url : f))
+      // O recorte e a rotação que a foto já tinha continuam valendo.
+      const pronta = comAjusteDe(url, fotos[i])
+      aoMudar(atual => atual.map((f, idx) => idx === i ? pronta : f))
     } catch (e) {
       setErroRecorte(e.message)
     } finally {
       setRecortando(null)
     }
+  }
+
+  const ajustar = (i) => {
+    setErroRecorte(null)
+    if (!ehCloudinary(fotos[i])) { setErroRecorte('Só dá para ajustar fotos enviadas pelo painel'); return }
+    if (aoAjustar) aoAjustar()
+    else setAjustando(i)
   }
 
   const adicionarUrl = () => {
@@ -97,51 +115,61 @@ export default function GerenciadorFotos({ fotos, aoMudar, token, titulo = 'Foto
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs text-[#654a2b]">
-          {titulo} {fotos.length > 0 && <span className="opacity-70">— a primeira é a capa · ✂ troca o fundo pela cor do site</span>}
+          {titulo} {fotos.length > 0 && !unica && <span className="opacity-70">— a primeira é a capa</span>}
         </span>
-        {fotos.length > 0 && (
+        {fotos.length > 0 && !unica && (
           <span className="text-[11px] text-[#654a2b] opacity-70">{fotos.length} foto{fotos.length > 1 ? 's' : ''}</span>
         )}
       </div>
 
       {/* Grade */}
       {fotos.length > 0 && (
-        <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {fotos.map((url, i) => (
             <li key={`${url}-${i}`}
-              className="relative aspect-[3/4] rounded-sm overflow-hidden bg-[#eae1d4] border border-[#d6c8b3] group">
-              <img src={otimizar(url, 300)} alt="" className="w-full h-full object-cover" />
+              className="rounded-sm overflow-hidden bg-[#eae1d4] border border-[#d6c8b3]">
+              {/* O mesmo quadrado do site, com a foto inteira dentro: o que se
+                  vê aqui é o que aparece no catálogo. */}
+              <div className="relative aspect-square">
+              <img src={otimizar(url, 400)} alt="" className="w-full h-full object-contain" />
 
-              {i === 0 && (
+              {i === 0 && !unica && (
                 <span className="absolute top-1 left-1 bg-[#ffc509] text-[#250000] text-[9px] tracking-[0.1em] px-1.5 py-0.5 rounded-sm font-medium">
                   CAPA
                 </span>
               )}
 
               <button type="button" onClick={() => remover(i)} aria-label={`Remover foto ${i + 1}`}
-                className="absolute top-1 right-1 w-6 h-6 rounded-full bg-[#250000]/75 text-[#eae1d4]
-                  text-sm leading-none flex items-center justify-center hover:bg-[#c44b00]">
+                className="absolute top-1 right-1 w-8 h-8 rounded-full bg-[#250000]/75 text-[#eae1d4]
+                  text-base leading-none flex items-center justify-center hover:bg-[#c44b00]">
                 ×
               </button>
 
-              <button type="button" onClick={() => recortar(i)} disabled={recortando !== null}
-                title="Trocar o fundo pela cor do site"
-                className="absolute top-1 right-8 w-6 h-6 rounded-full bg-[#250000]/75 text-[#eae1d4]
-                  text-[10px] leading-none flex items-center justify-center hover:bg-[#654a2b]
-                  disabled:opacity-40">
-                {recortando === i ? '·' : '✂'}
-              </button>
+              {!unica && (
+                <div className="absolute bottom-1 inset-x-1 flex justify-between">
+                  {[[-1, '‹', 'para trás'], [1, '›', 'para frente']].map(([passo, icone, lado]) => (
+                    <button key={passo} type="button" onClick={() => mover(i, i + passo)}
+                      disabled={passo < 0 ? i === 0 : i === fotos.length - 1}
+                      aria-label={`Mover foto ${i + 1} ${lado}`}
+                      className="w-8 h-8 rounded-full bg-[#250000]/75 text-[#eae1d4] leading-none
+                        flex items-center justify-center hover:bg-[#250000] disabled:opacity-25">
+                      {icone}
+                    </button>
+                  ))}
+                </div>
+              )}
+              </div>
 
-              <div className="absolute bottom-0 inset-x-0 flex">
-                <button type="button" onClick={() => mover(i, i - 1)} disabled={i === 0}
-                  aria-label={`Mover foto ${i + 1} para trás`}
-                  className="flex-1 py-1 bg-[#250000]/75 text-[#eae1d4] text-xs disabled:opacity-25 hover:bg-[#250000]">
-                  ‹
+              <div className="flex text-[11px] text-[#250000] border-t border-[#d6c8b3] divide-x divide-[#d6c8b3] bg-[#f2ead9]">
+                <button type="button" onClick={() => ajustar(i)} disabled={recortando !== null}
+                  title="Cortar, posicionar e girar"
+                  className="flex-1 h-9 hover:bg-[#ddcfb9] disabled:opacity-40">
+                  Ajustar
                 </button>
-                <button type="button" onClick={() => mover(i, i + 1)} disabled={i === fotos.length - 1}
-                  aria-label={`Mover foto ${i + 1} para frente`}
-                  className="flex-1 py-1 bg-[#250000]/75 text-[#eae1d4] text-xs disabled:opacity-25 hover:bg-[#250000]">
-                  ›
+                <button type="button" onClick={() => recortar(i)} disabled={recortando !== null}
+                  title="Trocar o fundo pela cor do site"
+                  className="flex-1 h-9 hover:bg-[#ddcfb9] disabled:opacity-40">
+                  {recortando === i ? 'Tirando...' : 'Tirar fundo'}
                 </button>
               </div>
             </li>
@@ -218,6 +246,17 @@ export default function GerenciadorFotos({ fotos, aoMudar, token, titulo = 'Foto
           className="self-start text-[11px] text-[#654a2b] underline underline-offset-2 hover:text-[#250000]">
           colar URL de uma foto
         </button>
+      )}
+
+      {ajustando !== null && fotos[ajustando] && (
+        <EditorFoto url={fotos[ajustando]} titulo="Ajustar foto"
+          quadros={[{ chave: 'foto', proporcao, valor: fotos[ajustando] }]}
+          dica="Arraste para posicionar. Este quadro é o que aparece no site."
+          aoAplicar={({ foto }) => {
+            aoMudar(atual => atual.map((f, idx) => idx === ajustando ? foto : f))
+            setAjustando(null)
+          }}
+          aoFechar={() => setAjustando(null)} />
       )}
     </div>
   )

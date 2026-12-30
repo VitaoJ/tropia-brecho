@@ -72,7 +72,7 @@ export function CartProvider({ children }) {
     const descontoCupom = cupom ? subtotal * (cupom.discount_percent / 100) : 0
     const comCupom = subtotal - descontoCupom
     const freteGratis = Boolean(cupom?.free_shipping)
-    const frete = itens.length === 0 ? 0 : calcularFrete(comCupom, null, null, freteGratis)
+    const frete = itens.length === 0 ? 0 : calcularFrete(null, null, freteGratis)
 
     return {
       subtotal,

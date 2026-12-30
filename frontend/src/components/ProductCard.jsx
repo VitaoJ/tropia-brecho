@@ -14,7 +14,9 @@ const exibirPreco = (valor) =>
 const temPonteiro = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches
 
-export default function ProductCard({ produto, aoRemover }) {
+// `emFila`: dentro de uma fila que anda de lado, o arrasto é da fila. Se o
+// card também o usasse, a foto trocaria junto com a rolagem.
+export default function ProductCard({ produto, aoRemover, emFila = false }) {
   const { toggle, isFavorito } = useFavoritos()
   const { adicionar, temNoCarrinho } = useCart()
 
@@ -25,7 +27,13 @@ export default function ProductCard({ produto, aoRemover }) {
   const fotos = (produto.imagens?.length ? produto.imagens : [produto.imagem]).filter(Boolean)
   const varias = fotos.length > 1
 
-  const [idx, setIdx] = useState(0)
+  const [idx, setIdx] = useState(0)          // a foto pedida
+  const [naTela, setNaTela] = useState(0)    // a que está aparecendo
+  const baixadas = useRef(new Set())
+  // Só troca quando a foto nova já baixou. Antes a animação tocava na hora, e
+  // o quadro ficava vazio até a imagem chegar.
+  const pedir = (n) => { setIdx(n); if (baixadas.current.has(n)) setNaTela(n) }
+  const aoBaixar = (n) => { baixadas.current.add(n); if (n === idx) setNaTela(n) }
   // As fotos extras só entram no DOM depois do primeiro contato. Sem isso,
   // um catálogo de 12 peças baixaria 12 imagens que talvez ninguém veja.
   const [ativou, setAtivou] = useState(false)
@@ -55,7 +63,7 @@ export default function ProductCard({ produto, aoRemover }) {
     if (toqueX.current === null) return
     const dx = e.changedTouches[0].clientX - toqueX.current
     if (arrastou.current && Math.abs(dx) > 35 && varias) {
-      setIdx(i => (i + (dx < 0 ? 1 : -1) + fotos.length) % fotos.length)
+      pedir((idx + (dx < 0 ? 1 : -1) + fotos.length) % fotos.length)
     }
     toqueX.current = null
   }
@@ -64,9 +72,10 @@ export default function ProductCard({ produto, aoRemover }) {
   const aoClicarNaFoto = (e) => { if (arrastou.current) { e.preventDefault(); arrastou.current = false } }
 
   const mouse = temPonteiro() ? {
-    onMouseEnter: () => { acordar(); if (varias) setIdx(1) },
-    onMouseLeave: () => setIdx(0),
+    onMouseEnter: () => { acordar(); if (varias) pedir(1) },
+    onMouseLeave: () => pedir(0),
   } : {}
+  const dedo = emFila ? {} : { onTouchStart: aoTocar, onTouchMove: aoMover, onTouchEnd: aoSoltar }
 
   return (
     <article className="group relative flex flex-col">
@@ -80,7 +89,7 @@ export default function ProductCard({ produto, aoRemover }) {
           className="relative rounded-sm mb-2 overflow-hidden bg-[#eae1d4]"
           style={{ aspectRatio: '1/1' }}
           {...mouse}
-          onTouchStart={aoTocar} onTouchMove={aoMover} onTouchEnd={aoSoltar}
+          {...dedo}
         >
           {(ativou ? fotos : fotos.slice(0, 1)).map((f, i) => (
             <img key={f}
@@ -89,10 +98,11 @@ export default function ProductCard({ produto, aoRemover }) {
               /* 4 colunas no desktop, 2 no celular */
               sizes="(min-width: 768px) 24vw, 47vw"
               alt={i === 0 ? produto.nome : `${produto.nome} — detalhe`}
-              loading="lazy" draggable="false"
+              loading={i === 0 ? 'lazy' : 'eager'} draggable="false"
+              onLoad={() => aoBaixar(i)}
               className={`absolute inset-0 w-full h-full object-contain
-                transition-opacity duration-500 ease-out
-                ${i === idx ? 'opacity-100' : 'opacity-0'}`} />
+                transition-opacity duration-300 ease-out
+                ${i === naTela ? 'opacity-100' : 'opacity-0'}`} />
           ))}
 
           {produto.desconto ? (
@@ -108,11 +118,11 @@ export default function ProductCard({ produto, aoRemover }) {
           {/* Marcas de quantas fotos existem. É a única pista de que dá para
               arrastar — no celular não há hover para insinuar isso. */}
           {varias && (
-            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1">
+            <span className={`absolute bottom-2 left-1/2 -translate-x-1/2 gap-1 ${emFila ? 'hidden md:flex' : 'flex'}`}>
               {fotos.map((_, i) => (
                 <span key={i}
                   className={`w-1.5 h-1.5 rounded-full transition-colors duration-300
-                    ${i === idx ? 'bg-[#eae1d4]' : 'bg-[#eae1d4]/40'}`} />
+                    ${i === naTela ? 'bg-[#eae1d4]' : 'bg-[#eae1d4]/40'}`} />
               ))}
             </span>
           )}

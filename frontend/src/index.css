@@ -112,8 +112,16 @@ h1, h2, h3 {
 }
 .esticar { transform-origin: left; animation: esticar 1.1s cubic-bezier(0.2, 0.75, 0.2, 1) both; }
 
+/* Barra da capa da vez. A duração vem do componente, que troca de capa
+   quando ela termina. */
+@keyframes encher {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+.encher { transform-origin: left; animation: encher 15s linear both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .surgir, .esticar, .ticker-animate, .ticker-animate-reverse {
+  .surgir, .esticar, .encher, .ticker-animate, .ticker-animate-reverse {
     animation: none;
   }
   .revelar, .revelar[data-oculto='true'] {

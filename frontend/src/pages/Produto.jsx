@@ -1,12 +1,14 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useFavoritos } from '../context/FavoritosContext'
 import { useCart } from '../context/CartContext'
 import { buscarProduto } from '../services/api'
 import { formatarPreco, calcularDesconto, precoComPix, normalizarProduto } from '../utils/preco'
 import ProductCard from '../components/ProductCard'
-import { otimizar, fontes, MELHOR } from '../utils/imagem'
+import { otimizar } from '../utils/imagem'
 import Lupa from '../components/Lupa'
+import FotosDeslizantes from '../components/FotosDeslizantes'
+import Trilho, { LARGURA_PECA } from '../components/Trilho'
 
 const CONTAINER = 'max-w-6xl mx-auto px-4 md:px-8'
 
@@ -36,30 +38,23 @@ const CORES_SEM_FOTO = ['#c4ae90', '#a98f6e', '#d6c8b3']
 function Galeria({ fotos, nome }) {
   const [idx, setIdx] = useState(0)
   const [lupa, setLupa] = useState(false)
-  const inicioX = useRef(null)
 
   const ir = (i) => setIdx((i + fotos.length) % fotos.length)
 
   // Setas do teclado funcionam junto com o swipe e os botões. Com a lupa
   // aberta quem escuta o teclado é ela — se as duas escutassem, cada seta
-  // andaria duas vezes.
+  // andaria duas vezes. Dentro de um campo de texto a seta é do cursor.
   useEffect(() => {
     if (lupa) return
     const aoTeclar = (e) => {
-      if (e.key === 'ArrowLeft') ir(idx - 1)
-      if (e.key === 'ArrowRight') ir(idx + 1)
+      const passo = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+      if (!passo || e.target.closest?.('input, textarea, select')) return
+      e.preventDefault()
+      setIdx(i => (i + passo + fotos.length) % fotos.length)
     }
     window.addEventListener('keydown', aoTeclar)
     return () => window.removeEventListener('keydown', aoTeclar)
-  }, [idx, fotos.length, lupa])
-
-  const aoTocar = (e) => { inicioX.current = e.touches[0].clientX }
-  const aoSoltar = (e) => {
-    if (inicioX.current === null) return
-    const dif = inicioX.current - e.changedTouches[0].clientX
-    if (Math.abs(dif) > 40) ir(idx + (dif > 0 ? 1 : -1))
-    inicioX.current = null
-  }
+  }, [fotos.length, lupa])
 
   const ehCor = (f) => f.startsWith('#')
   // Peça sem foto cai em cores de preenchimento; a lupa só recebe imagem real.
@@ -81,25 +76,11 @@ function Galeria({ fotos, nome }) {
       )}
 
       <div className="relative overflow-hidden md:rounded-sm flex-1 group bg-[#eae1d4]"
-        style={{ aspectRatio: '1/1' }}
-        onTouchStart={aoTocar} onTouchEnd={aoSoltar}>
-        <div className="flex h-full transition-transform duration-400 ease-in-out"
-          style={{ transform: `translateX(-${idx * 100}%)` }}>
-          {fotos.map((f, i) => (
-            ehCor(f)
-              ? <div key={i} className="flex-none w-full h-full" style={{ background: f }} />
-              : <img key={i}
-                  src={otimizar(f, 800, MELHOR)}
-                  srcSet={fontes(f, [500, 700, 900, 1200, 1600], MELHOR)}
-                  sizes="(min-width: 768px) 50vw, 100vw"
-                  alt={`${nome} — foto ${i + 1}`}
-                  /* Só a foto aberta é urgente; as outras esperam o swipe */
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  onClick={() => setLupa(true)}
-                  /* peça sem foto usa cor de preenchimento; ali não há o que ampliar */
-                  className="flex-none w-full h-full object-contain cursor-zoom-in" />
-          ))}
-        </div>
+        style={{ aspectRatio: '1/1' }}>
+        <FotosDeslizantes fotos={fotos} nome={nome} indice={idx} aoMudar={setIdx}
+          larguras={[500, 700, 900, 1200, 1600]} sizes="(min-width: 768px) 50vw, 100vw"
+          /* peça sem foto usa cor de preenchimento; ali não há o que ampliar */
+          foto={() => ({ onClick: () => setLupa(true), className: 'cursor-zoom-in' })} />
 
         {fotos.length > 1 && (
           <>
@@ -130,8 +111,6 @@ function Galeria({ fotos, nome }) {
         )}
       </div>
 
-      {/* Fora da área de swipe: evento de portal sobe pela árvore do React,
-          e um swipe na lupa também arrastava a galeria de trás. */}
       {lupa && reais.length > 0 && (
         <Lupa fotos={reais} nome={nome}
           indice={Math.max(0, reais.indexOf(fotos[idx]))}
@@ -404,9 +383,9 @@ export default function Produto() {
           <h2 className="text-xs md:text-sm tracking-[0.18em] text-[#654a2b] uppercase mb-3 md:mb-6">
             Peças similares
           </h2>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-6">
-            {similares.slice(0, 4).map(p => <ProductCard key={p.id} produto={p} />)}
-          </div>
+          <Trilho rotulo="Peças similares" larguraItem={LARGURA_PECA}>
+            {similares.map(p => <ProductCard key={p.id} produto={p} emFila />)}
+          </Trilho>
         </section>
       )}
 

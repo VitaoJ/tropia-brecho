@@ -1,7 +1,6 @@
 // Regras de preço e frete — mexer aqui muda o site inteiro.
 
 export const FRETE_FIXO = 14.90
-export const FRETE_GRATIS_ACIMA_DE = 150.00
 export const DESCONTO_PIX = 0.05
 
 export const formatarPreco = (valor) =>
@@ -24,27 +23,19 @@ export const precoComPix = (valor) => Number(valor) * (1 - DESCONTO_PIX)
 const arredondar = (v) => Math.round(Number(v) * 100) / 100
 
 /**
- * Quanto o cliente paga de frete.
+ * Quanto o cliente paga de frete: a opção que escolheu, sempre. O único jeito
+ * de sair de graça é cupom (`gratis`), e aí a loja cobre o valor da opção MAIS
+ * BARATA; quem quiser uma mais rápida paga só a diferença.
  *
- * Abaixo do mínimo, paga a opção que escolheu. A partir do mínimo, a loja
- * cobre o valor da opção MAIS BARATA e o cliente paga só a diferença se
- * quiser uma mais cara. Sem isso, alguém com R$ 150 no carrinho escolheria
- * SEDEX e a loja pagaria a diferença.
- *
- * `escolhida` e `maisBarata` são os preços vindos da cotação. Enquanto a
- * cotação não estiver ligada, os dois vêm nulos e vale o frete fixo antigo —
- * assim o site continua funcionando durante a transição.
- *
- * `gratis` é o cupom de frete grátis: vale a mesma regra do mínimo, a loja
- * cobre a opção mais barata, sem precisar chegar ao valor.
+ * `escolhida` e `maisBarata` são os preços vindos da cotação. Sem cotação os
+ * dois vêm nulos e vale o frete fixo.
  */
-export function calcularFrete(subtotal, escolhida = null, maisBarata = null, gratis = false) {
+export function calcularFrete(escolhida = null, maisBarata = null, gratis = false) {
   const temCotacao = escolhida != null && maisBarata != null
   const cheio = temCotacao ? Number(escolhida) : FRETE_FIXO
   const base  = temCotacao ? Number(maisBarata) : FRETE_FIXO
 
-  if (!gratis && subtotal < FRETE_GRATIS_ACIMA_DE) return arredondar(cheio)
-  return arredondar(Math.max(0, cheio - base))
+  return arredondar(gratis ? Math.max(0, cheio - base) : cheio)
 }
 
 /** O que o cupom dá, em português: "15% de desconto", "frete grátis" ou os dois. */

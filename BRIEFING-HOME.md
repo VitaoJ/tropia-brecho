@@ -92,7 +92,7 @@ sustentar a página sozinhas quando a foto falta.
 
 ## Regras comerciais que aparecem na tela
 
-- Frete fixo **R$ 14,90**, grátis acima de **R$ 150**
+- Frete com variedade de opções de envio (o grátis acima de R$ 150 saiu em dez/2026)
 - **5% de desconto no PIX**, acumulável com cupom
 - Peça reservada por 10 min no checkout
 - Condições: Ótimo, Bom, Regular
@@ -181,5 +181,5 @@ de caminhãozinho e cadeado, urgência inventada.
 - A paleta de sete cores (é a identidade do cliente)
 - A família Franklin Gothic
 - As quatro categorias
-- Frete grátis a partir de R$ 150 e 5% no PIX aparecem em algum lugar
+- 5% no PIX aparece em algum lugar
 - O site continua sendo mobile-first

@@ -1,14 +1,14 @@
-import { formatarPreco, FRETE_GRATIS_ACIMA_DE, calcularFrete } from '../../utils/preco'
+import { formatarPreco, calcularFrete } from '../../utils/preco'
 
 /**
  * Opções de entrega vindas da cotação.
  *
- * O preço mostrado é o que o cliente paga de fato, já com a regra do frete
- * grátis aplicada: acima do mínimo a loja cobre o valor da opção mais barata
- * e sobra só a diferença. Mostrar o preço cheio e descontar depois faria a
- * pessoa escolher com um número e pagar outro.
+ * O preço mostrado é o que o cliente paga de fato. Com cupom de frete grátis
+ * a loja cobre o valor da opção mais barata e sobra só a diferença. Mostrar o
+ * preço cheio e descontar depois faria a pessoa escolher com um número e
+ * pagar outro.
  */
-export default function OpcoesEntrega({ opcoes, escolhida, aoEscolher, carregando, erro, estimado, valorDoPedido, freteGratis = false }) {
+export default function OpcoesEntrega({ opcoes, escolhida, aoEscolher, carregando, erro, estimado, freteGratis = false }) {
   if (carregando) {
     return <p className="text-[13px] text-[#654a2b]">Calculando o frete para o seu CEP...</p>
   }
@@ -22,7 +22,6 @@ export default function OpcoesEntrega({ opcoes, escolhida, aoEscolher, carregand
   if (!opcoes?.length) return null
 
   const maisBarata = opcoes[0].preco   // a API devolve ordenado por preço
-  const temGratis = freteGratis || valorDoPedido >= FRETE_GRATIS_ACIMA_DE
 
   return (
     <fieldset className="flex flex-col gap-2">
@@ -31,7 +30,7 @@ export default function OpcoesEntrega({ opcoes, escolhida, aoEscolher, carregand
       </legend>
 
       {opcoes.map(o => {
-        const paga = calcularFrete(valorDoPedido, o.preco, maisBarata, freteGratis)
+        const paga = calcularFrete(o.preco, maisBarata, freteGratis)
         const ativa = escolhida?.id === o.id
         return (
           <label key={o.id}
@@ -64,7 +63,7 @@ export default function OpcoesEntrega({ opcoes, escolhida, aoEscolher, carregand
                   <span className="block text-[14px] font-medium text-[#250000]">{formatarPreco(paga)}</span>
                   {/* Quando a loja cobre parte, dizer quanto foi coberto evita
                       a impressão de que o preço subiu sem explicação. */}
-                  {temGratis && paga < o.preco && (
+                  {freteGratis && paga < o.preco && (
                     <span className="block text-[10px] text-[#654a2b] line-through">{formatarPreco(o.preco)}</span>
                   )}
                 </>
@@ -74,10 +73,9 @@ export default function OpcoesEntrega({ opcoes, escolhida, aoEscolher, carregand
         )
       })}
 
-      {temGratis && (
+      {freteGratis && (
         <p className="text-[11px] text-[#2d6a4f] leading-relaxed">
-          {freteGratis ? 'Seu cupom dá frete grátis' : `Seu pedido passou de ${formatarPreco(FRETE_GRATIS_ACIMA_DE)}`}: cobrimos
-          o valor da entrega mais barata. Nas outras, você paga só a diferença.
+          Seu cupom dá frete grátis: cobrimos o valor da entrega mais barata. Nas outras, você paga só a diferença.
         </p>
       )}
 

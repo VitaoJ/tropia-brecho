@@ -178,8 +178,13 @@ export function atualizarColecao(id, dados, token) {
   return req(`/colecoes/${id}`, { method: 'PUT', body: dados, token })
 }
 
-export function levarParaCapa(id, token) {
-  return req(`/colecoes/${id}/capa`, { method: 'POST', token })
+// Põe a coleção no rodízio de capas, ou tira dele
+export function mudarCapa(id, naCapa, token) {
+  return req(`/colecoes/${id}/capa`, { method: 'POST', body: { na_capa: naCapa }, token })
+}
+
+export function ordenarCapas(ids, token) {
+  return req('/colecoes/capas/ordem', { method: 'PUT', body: { ids }, token })
 }
 
 export function arquivarColecao(id, arquivada, token) {

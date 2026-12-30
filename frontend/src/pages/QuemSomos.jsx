@@ -9,7 +9,7 @@ const PRINCIPIOS = [
   ['Garimpo à mão', 'Cada peça é escolhida, revisada e fotografada uma a uma. Nada entra no acervo sem passar por essa conferência.'],
   ['Peça única', 'Uma unidade de cada, sem reposição e sem grade de tamanhos. O que sai, não volta.'],
   ['Moda circular', 'Roupa que volta a circular em vez de virar lixo. Comprar de segunda mão é o gesto mais direto contra o descarte.'],
-  ['Brasil inteiro', 'Frete fixo para todo o país, grátis acima de R$ 150.'],
+  ['Brasil inteiro', 'Frete com variedade de opções de envio à sua escolha.'],
 ]
 
 export default function QuemSomos() {

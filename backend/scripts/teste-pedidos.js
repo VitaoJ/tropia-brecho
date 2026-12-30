@@ -7,7 +7,7 @@
 // para o banco de produção, se este script for interrompido no meio ele deixa
 // pedidos de teste no painel — confira antes de sair.
 import { tokenDeTeste } from './tokenDeTeste.js'
-import { calcularFrete } from '../src/utils/preco.js'
+import { calcularFrete, calcularTotais } from '../src/utils/preco.js'
 import { limparPedidosDeTeste, sobrouDoTeste } from './limparTeste.js'
 import dotenv from 'dotenv'
 import { randomUUID } from 'crypto'
@@ -68,7 +68,7 @@ r = await post('/pedidos', { cliente, endereco, sessao, itens: [a.id, b.id], for
 checar('total forjado pelo navegador é recusado', r.status === 409, JSON.stringify(r.corpo))
 
 const sub = precoA + precoB
-const esperaFrete = sub >= 150 ? 0 : 14.90
+const esperaFrete = 14.90   // não há frete grátis por valor, só por cupom
 const esperaPix = Math.round(sub * 0.95 * 100) / 100 + esperaFrete
 r = await post('/pedidos', { cliente, endereco, sessao, itens: [a.id, b.id], forma_pagamento: 'pix' })
 checar('pedido no PIX criado', r.status === 201, JSON.stringify(r.corpo))
@@ -81,13 +81,13 @@ checar('peça duplicada não vira duas', p?.itens?.length === 2)
 // desconto do PIX não vale no cartão
 r = await post('/pedidos', { cliente, endereco, sessao, itens: [a.id], forma_pagamento: 'credit_card' })
 const cartao = r.corpo.pedido
-checar('cartão não ganha desconto do PIX', cartao?.total === Math.round((precoA + (precoA >= 150 ? 0 : 14.90)) * 100) / 100, `veio ${cartao?.total}`)
+checar('cartão não ganha desconto do PIX', cartao?.total === Math.round((precoA + 14.90) * 100) / 100, `veio ${cartao?.total}`)
 
 // cupom + pix acumulam
 r = await post('/pedidos', { cliente, endereco, sessao, itens: [a.id, b.id], forma_pagamento: 'pix', cupom: 'teste20' })
 const comCupom = r.corpo.pedido
 const cupomEsperado = Math.round(sub * 0.8 * 100) / 100
-const totalCupom = Math.round(cupomEsperado * 0.95 * 100) / 100 + (cupomEsperado >= 150 ? 0 : 14.90)
+const totalCupom = Math.round(cupomEsperado * 0.95 * 100) / 100 + 14.90
 checar('cupom aceito em minúsculas', comCupom?.cupom === 'TESTE20')
 checar('cupom e PIX se acumulam', Math.abs(comCupom?.total - totalCupom) < 0.01, `veio ${comCupom?.total}, esperado ${totalCupom}`)
 r = await post('/pedidos', { cliente, endereco, sessao, itens: [a.id], cupom: 'NAOEXISTE' })
@@ -101,11 +101,12 @@ r = await post('/cupons/validar', { code: 'testefrete' })
 checar('validar devolve o frete grátis', r.corpo.cupom?.free_shipping === true && r.corpo.cupom?.discount_percent === 0, JSON.stringify(r.corpo))
 r = await post('/pedidos', { cliente, endereco, sessao, itens: [a.id], forma_pagamento: 'credit_card', cupom: 'TESTEFRETE' })
 const freteGratis = r.corpo.pedido
-checar('pedido abaixo do mínimo sai com frete 0', freteGratis?.frete === 0, `veio ${freteGratis?.frete}`)
+checar('cupom deixa o frete em 0', freteGratis?.frete === 0, `veio ${freteGratis?.frete}`)
 checar('e o total é só a peça', freteGratis?.total === precoA, `veio ${freteGratis?.total}, peça ${precoA}`)
-checar('mais rápida paga só a diferença', calcularFrete(50, 30, 20, true) === 10)
-checar('a mais barata sai de graça', calcularFrete(50, 20, 20, true) === 0)
-checar('sem cupom, abaixo do mínimo paga cheio', calcularFrete(50, 30, 20, false) === 30)
+checar('mais rápida paga só a diferença', calcularFrete(30, 20, true) === 10)
+checar('a mais barata sai de graça', calcularFrete(20, 20, true) === 0)
+checar('sem cupom paga cheio', calcularFrete(30, 20, false) === 30)
+checar('pedido de R$ 1.000 também paga frete', calcularTotais([1000], 0, 'credit_card').frete === 14.9)
 
 // ── 3. consulta pública ────────────────────────────────────────────
 console.log('\n3. Consulta pública do pedido')

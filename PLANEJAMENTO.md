@@ -39,7 +39,7 @@ Marcar `[x]` ao concluir.
 |---|---|
 | Cupom + PIX | Acumulam |
 | Cupom em peça com desconto | Vale |
-| Frete | R$ 14,90 fixo, grátis acima de R$ 150 |
+| Frete | cotado por CEP (R$ 14,90 se a cotação falhar); grátis só com cupom |
 | Endereço | ViaCEP |
 | Checkout | Sem cadastro (convidado) |
 | Gateway | Mercado Pago — Checkout Pro primeiro, Bricks depois |
@@ -74,14 +74,11 @@ Marcar `[x]` ao concluir.
 - [x] Lista de peças com foto, nome, tamanho, preço e remover
 - [x] Resumo: subtotal, desconto de cupom, frete, total no cartão e no PIX
 - [x] Campo de cupom usando `POST /api/cupons/validar`
-- [x] Barra de progresso do frete grátis ("faltam R$ X")
+- [x] ~~Barra de progresso do frete grátis~~ (saiu em dez/2026, junto com o frete grátis acima de R$ 150)
 - [x] Economia do PIX em reais
 - [x] Aviso de peça única
 - [x] Estado vazio
 - [x] Cross-sell "combina com" (categoria diferente, mesmo gênero)
-
-**Decisão:** o frete grátis considera o valor **depois** do cupom. Trocar em
-`Carrinho.jsx`, no `valor` passado à `BarraFrete`, se preferir antes.
 
 ---
 
