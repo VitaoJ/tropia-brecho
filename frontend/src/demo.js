@@ -114,6 +114,7 @@ function responder(e, metodo, rota, q, b) {
     if (id !== 'validar') return metodo === 'GET' ? { corpo: { cupons: [] } } : erro(400, 'Na prévia não dá para mudar cupons')
     return /^FRETE$/i.test(b.code.trim()) ? { corpo: { cupom: { code: 'FRETE', discount_percent: 0, free_shipping: true } } } : erro(400, 'Na prévia só existe o cupom FRETE')
   }
+  if (area === 'relatorios' || area === 'pedidos' && metodo === 'GET') return erro(400, 'Pedidos e relatórios ficam desligados na prévia. Abra Estoque ou Coleções.')
   if (area === 'reservas') return { corpo: { ok: true, expira_em: new Date(Date.now() + 6e5).toISOString() } }
   if (area === 'frete') return { corpo: { opcoes: [{ id: 1, nome: 'Exemplo econômico', preco: 18.5, prazoDias: 7 }, { id: 2, nome: 'Exemplo rápido', preco: 32.9, prazoDias: 3 }], estimado: false } }
   return erro(400, 'Esta parte fica desligada na prévia')
