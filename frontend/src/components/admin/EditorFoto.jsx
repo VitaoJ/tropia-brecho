@@ -68,9 +68,10 @@ export default function EditorFoto({ url, quadros, cheia = false, foco = 0.5, ti
     const passos = Math.round(normalizar(novoGiro - giro) / 90)
     setRecortes(atual => Object.fromEntries(quadros.map(q => {
       let { w, cx, cy } = atual[q.chave]
-      // Quem estava na foto inteira continua nela depois de girar.
-      const noMaximo = w >= limites(foto, angulo, q.proporcao, cheia).max - 1
-      if (noMaximo) w = Infinity
+      // Quem estava na foto inteira, ou no quadro preenchido, continua assim
+      // depois de girar.
+      if (w >= limites(foto, angulo, q.proporcao, cheia).max - 1) w = Infinity
+      else if (Math.abs(w - larguraCheia(foto, angulo, q.proporcao)) < 1) w = larguraCheia(foto, novo, q.proporcao)
       // Girou 90°: o ponto que estava no meio do quadro gira junto.
       for (let n = 0; n < ((passos % 4) + 4) % 4; n++) [cx, cy] = [-cy, cx]
       return [q.chave, ajeitar({ w, cx, cy }, foto, novo, q.proporcao, cheia)]
